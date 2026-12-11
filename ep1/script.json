@@ -1,0 +1,31 @@
+{
+  "lines": [
+    "In this world, when you turn sixteen, a shadow starts following you home every night.",
+    "If you ever look back, it steals your face.",
+    "That's why everyone in my town is faceless... except me.",
+    "Tonight was my sixteenth birthday.",
+    "I was walking home when I heard footsteps behind me.",
+    "My mom always said: never look back.",
+    "But then it whispered my name... in my own voice.",
+    "So I turned around...",
+    "and it was wearing my face.",
+    "And it was crying."
+  ],
+  "emphasis": [
+    "shadow",
+    "face",
+    "faceless",
+    "me",
+    "footsteps",
+    "never",
+    "voice",
+    "crying"
+  ],
+  "gaps": {
+    "7": 0.3,
+    "8": 0.35,
+    "9": 0.5,
+    "10": 0.4
+  },
+  "tail": 2.0
+}
