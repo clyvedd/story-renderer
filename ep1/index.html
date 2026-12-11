@@ -465,7 +465,7 @@ function frame(t) {
 
 async function init() {
   const [charG, streetG, timing, , ...faceTex] = await Promise.all([
-    load('r6.glb'), load('street.glb'), fetch('timing.json').then(r => r.json()), fetch('anims_r6.json').then(r => r.json()).then(a => { ANIMS = a; }), ...FACE_NAMES.map(n => tex(`face_${n}.png`)),
+    load('r6.glb'), load('street.glb'), fetch('timing.json?v=' + Date.now()).then(r => r.json()), fetch('anims_r6.json').then(r => r.json()).then(a => { ANIMS = a; }), ...FACE_NAMES.map(n => tex(`face_${n}.png`)),
   ]);
   TIMING = timing;
   FACES = Object.fromEntries(FACE_NAMES.map((n, i) => [n, faceTex[i]]));
