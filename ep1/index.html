@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Face Thief – part 1</title>
+<meta name="claude:search" content="A vertical animated short in the style of Roblox story videos: a blocky boy with orange hair and a party hat walks home through a town where everyone is faceless, hears footsteps, turns around and finds a crying copy of himself. It plays in a loop like a phone video.">
+<style>
+/*
+VOICE: a phone short playing on loop, nothing around it but darkness
+IDEA: a vertical video frame
+PICTURE: the rendered scene itself, 9:16
+COLOUR and TYPE: black surround; captions in Montserrat 900 white with black outline
+LAYOUT: one centered 9:16 frame filling the height
+*/
+@font-face{font-family:Caps;src:url(montserrat-900.woff2) format("woff2");font-weight:900}
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#07080c;overflow:hidden;font:15px/1.4 system-ui,sans-serif;color:#cfd6e4}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#out{display:block;height:100%;max-width:100%;aspect-ratio:9/16;object-fit:contain;background:#000}
+#gl{position:absolute;left:-99999px;top:0}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;letter-spacing:.01em}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="out"></canvas></div>
+<div id="load">Loading scene…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const P = new URLSearchParams(location.search);
+const GPU = P.has('gpu');
+const CAPTURE = P.has('capture') || GPU;
+const W = CAPTURE ? 1080 : 720, H = CAPTURE ? 1920 : 1280;
+const D = Math.PI / 180;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ramp = (t, a, b) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+const out = document.getElementById('out');
+out.width = W; out.height = H;
+const ctx = out.getContext('2d');
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.domElement.id = 'gl';
+document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0d1226, 0.0105);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.12;
+
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(450, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, fog: false, depthWrite: false,
+  vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec3 p;
+    float h(vec2 v){return fract(sin(dot(v,vec2(12.9898,78.233)))*43758.5453);}
+    void main(){
+      float y=clamp(p.y,0.,1.);
+      vec3 c=mix(vec3(.10,.11,.24),vec3(.015,.02,.06),pow(y,.45));
+      vec2 g=floor(p.xz/(p.y+.2)*320.);
+      float s=step(.9988,h(g))*smoothstep(.1,.5,y)*.55;
+      gl_FragColor=vec4(c+s*vec3(.8,.85,1.),1.);
+    }`
+})));
+
+scene.add(new THREE.HemisphereLight(0x4a5aa8, 0x1a1210, 0.55));
+const moon = new THREE.DirectionalLight(0x9db0ff, 1.1);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 250 });
+moon.shadow.bias = -0.0004;
+moon.shadow.normalBias = 0.03;
+scene.add(moon, moon.target);
+const rim = new THREE.DirectionalLight(0xa9c0ff, 1.6);
+const fill = new THREE.PointLight(0xffb070, 18, 14, 2);
+scene.add(rim, rim.target, fill);
+const spot = new THREE.SpotLight(0xffc888, 0, 26, 0.42, 0.55, 1.6);
+spot.castShadow = true;
+spot.shadow.mapSize.set(1024, 1024);
+scene.add(spot, spot.target);
+const lamps = [];
+
+const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 600);
+const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.setPixelRatio(1);
+composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, cam));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.7, 0.6, 0.9));
+const bokeh = new BokehPass(scene, cam, { focus: 8, aperture: 0.004, maxblur: 0.012 });
+composer.addPass(bokeh);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, seed: { value: 0 }, aspect: { value: W / H }, flash: { value: 0 } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float seed;uniform float aspect;uniform float flash;varying vec2 vUv;
+    float h(vec2 v){return fract(sin(dot(v,vec2(12.9898,78.233))+seed)*43758.5453);}
+    void main(){
+      vec3 c=texture2D(tDiffuse,vUv).rgb;
+      float l=dot(c,vec3(.2126,.7152,.0722));
+      c=mix(vec3(l),c,1.18);
+      c=(c-.5)*1.07+.5;
+      c+=vec3(-.012,.0,.03)*(1.-l)+vec3(.035,.012,-.02)*l;
+      vec2 d=(vUv-.5)*vec2(aspect,1.);
+      c*=mix(1.,smoothstep(.95,.25,length(d)*1.25),.55);
+      c+=(h(vUv*1000.)-.5)*.035;
+      c=mix(c,vec3(1.),flash);
+      gl_FragColor=vec4(c,1.);
+    }`
+});
+composer.addPass(grade);
+
+const loader = new GLTFLoader();
+const tl = new THREE.TextureLoader();
+const load = async u => {
+  const r = await fetch(u.replace(/\.glb$/, '-glb.txt'));
+  if (!r.ok) throw new Error('Missing ' + u);
+  const bytes = Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
+  return new Promise((res, rej) => loader.parse(bytes.buffer, '', res, rej));
+};
+const tex = u => new Promise((res, rej) => tl.load(u, t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; res(t); }, undefined, rej));
+const TINTS = { Plaster0: 0xf0e6da, Plaster1: 0xd2c6ea, Plaster2: 0xc8d6e6, Plaster3: 0xeccdc4 };
+const FACE_NAMES = ['neutral', 'sad', 'glance', 'shock', 'smile', 'blank', 'cry'];
+
+let TIMING, FACES, hero, dbl, shadow, npcs = [];
+const all = [];
+
+function partyHat() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  const cols = ['#ff4f8b', '#ffd43b', '#4dabf7', '#69db7c'];
+  for (let i = -8; i < 16; i++) {
+    g.fillStyle = cols[((i % 4) + 4) % 4];
+    g.beginPath(); g.moveTo(i * 48, 0); g.lineTo(i * 48 + 48, 0); g.lineTo(i * 48 + 48 + 260, 512); g.lineTo(i * 48 + 260, 512); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const grp = new THREE.Group();
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 32, 1, true), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, side: THREE.DoubleSide }));
+  cone.position.y = 0.45;
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff3bf, roughness: 0.95 }));
+  pom.position.y = 0.92;
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.335, 0.035, 8, 32), new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.6 }));
+  rimRing.rotation.x = Math.PI / 2;
+  rimRing.position.y = 0.02;
+  grp.add(cone, pom, rimRing);
+  grp.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  grp.position.set(0.18, 1.5, 0.12);
+  grp.rotation.set(-0.12, 0, -0.32);
+  return grp;
+}
+
+function makeChar(src, kind) {
+  const root = kind === 'hero' ? src : cloneSkinned(src);
+  const c = { root, b: {}, face: null, kind };
+  root.traverse(o => {
+    if (o.isBone) { c.b[o.name] = o; o.userData.rest = o.quaternion.clone(); o.userData.pos = o.position.clone(); }
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      if (o.material.name === 'Face') { o.material = o.material.clone(); c.face = o.material; }
+      if (o.material.name === 'Hair') { o.material.roughness = 0.58; o.material.envMapIntensity = 1.2; }
+    }
+  });
+  scene.add(root);
+  all.push(c);
+  return c;
+}
+
+function recolor(c, shirt, pants, hair, face) {
+  const S = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.85 });
+  const Pm = new THREE.MeshStandardMaterial({ color: pants, roughness: 0.85 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xeba274, roughness: 0.6 });
+  c.root.traverse(o => {
+    if (!o.isMesh) return;
+    const n = o.material.name;
+    if (n === 'Sweater' || n === 'SweaterArm') o.material = S;
+    else if (n === 'Pants') o.material = Pm;
+    else if (n === 'Skin') o.material = skin;
+    else if (n === 'Hair') { o.material = o.material.clone(); o.material.color.setHex(hair); }
+  });
+  setFace(c, face);
+}
+
+function shadowLook(c) {
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.9 });
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 342;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#0b0b0e'; g.fillRect(0, 0, 1024, 342);
+  g.fillStyle = '#fff';
+  for (const x of [452, 572]) { g.beginPath(); g.ellipse(x, 160, 13, 22, 0, 0, 7); g.fill(); }
+  const ft = new THREE.CanvasTexture(cv);
+  ft.flipY = false; ft.colorSpace = THREE.SRGBColorSpace;
+  c.eyes = new THREE.MeshStandardMaterial({ map: ft, emissiveMap: ft, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.9 });
+  c.root.traverse(o => { if (o.isMesh) o.material = o.material.name === 'Face' ? c.eyes : dark; });
+}
+
+function setFace(c, f) {
+  if (c.face && c.face.map !== FACES[f]) { c.face.map = FACES[f]; c.face.needsUpdate = true; }
+}
+
+const e = new THREE.Euler(), q = new THREE.Quaternion();
+function rot(b, x, y, z) {
+  e.set(x * D, y * D, z * D, 'YXZ');
+  b.quaternion.copy(b.userData.rest).multiply(q.setFromEuler(e));
+}
+
+function pose(c, o = {}) {
+  const b = c.b;
+  const amp = o.amp || 0, s = Math.sin(o.ph || 0);
+  const leg = 31 * amp * s;
+  b.Root.position.copy(b.Root.userData.pos);
+  b.Root.position.y -= 1.97 * (1 - Math.cos(leg * D));
+  rot(b.LeftLeg, leg, 0, 0);
+  rot(b.RightLeg, -leg, 0, 0);
+  const arm = 27 * amp * s;
+  const aL = o.armL || [0, 0, 0], aR = o.armR || [0, 0, 0];
+  rot(b.LeftArm, -arm - 3 + aL[0], aL[1], 4 + aL[2]);
+  rot(b.RightArm, arm - 3 + aR[0], aR[1], -4 + aR[2]);
+  rot(b.Torso, (o.lean ?? 4) * amp + 1.5 + (o.tPitch || 0), -4 * amp * s + (o.tYaw || 0), 2.2 * amp * s + (o.tRoll || 0));
+  rot(b.Head, (o.hPitch || 0) + 1.5 * amp * Math.sin((o.ph || 0) * 2), o.hYaw || 0, (o.hRoll || 0) - 1.5 * amp * s);
+}
+
+function place(c, x, z, yaw = 0, y = 0) {
+  c.root.visible = true;
+  c.root.position.set(x, y, z);
+  c.root.rotation.set(0, yaw * D, 0);
+}
+
+function shake(t, a) {
+  return V((Math.sin(t * 1.7) * 0.6 + Math.sin(t * 3.9 + 1) * 0.4) * a, (Math.sin(t * 2.3 + 2) * 0.6 + Math.sin(t * 4.7) * 0.4) * a, 0);
+}
+
+function shoot(pos, target, fov, focusPoint, aperture) {
+  cam.fov = fov;
+  cam.position.copy(pos);
+  cam.lookAt(target);
+  cam.updateProjectionMatrix();
+  bokeh.uniforms.focus.value = cam.position.distanceTo(focusPoint || target);
+  bokeh.uniforms.aperture.value = aperture;
+}
+
+function keyLights(p) {
+  rim.position.set(p.x + 6, 9, p.z - 10);
+  rim.target.position.set(p.x, 3, p.z);
+  fill.position.set(p.x + 2.5, 5.5, p.z + 4);
+}
+
+function spotOn(p, intensity) {
+  spot.position.set(p.x + 2.4, 10.5, p.z + 0.9);
+  spot.target.position.set(p.x, 1.5, p.z);
+  spot.intensity = intensity;
+}
+
+const flick = (lt, t0) => lt < t0 ? 1 : lt < t0 + 0.24 ? [1, 0, 0.7, 0, 0, 1, 0.2, 0][Math.floor((lt - t0) / 0.03) % 8] : 1;
+const WALK = 4.3, STRIDE = WALK * 0.9;
+const DX = 4.6, DZ = -12.5, DYAW = -33;
+const phaseAt = d => d / STRIDE * Math.PI * 2;
+
+const SHOTS = [
+  (lt, u, len) => {
+    const z = -34 + lt * WALK;
+    place(hero, -1, z);
+    pose(hero, { ph: phaseAt(lt * WALK), amp: 1, hPitch: 9 });
+    setFace(hero, 'sad');
+    place(shadow, 0.6, z - 21);
+    pose(shadow, { ph: phaseAt(lt * WALK) + 1.3, amp: 1, lean: 1, hRoll: 10 });
+    const k = ramp(u, 0, 1);
+    shoot(V(lerp(4, 2.2, k), lerp(10, 4.2, k), z + lerp(17, 12, k)).add(shake(lt, 0.03)), V(-0.6, lerp(2.4, 3.3, k), z - 2), 42, V(-1, 3.4, z), 0.0016);
+    keyLights(hero.root.position);
+    spotOn(V(-99, 0, 0), 0);
+  },
+  (lt, u, len) => {
+    const npc = npcs[0];
+    const walkEnd = len * 0.32;
+    let d = 0; for (let i = 0, n = 40; i < n; i++) { const tt = (i + 0.5) * lt / n; d += 3.6 * (1 - ramp(tt, walkEnd - 0.2, walkEnd + 0.25)) * lt / n; }
+    const z = -66 + d;
+    place(npc, 10.6, z, 0, 0.4);
+    const amp = 1 - ramp(lt, walkEnd - 0.2, walkEnd + 0.3);
+    const back = ramp(lt, len * 0.36, len * 0.52) * (1 - ramp(lt, len * 0.6, len * 0.72));
+    pose(npc, { ph: phaseAt(d * 1.2), amp, tYaw: -26 * back, hYaw: -78 * back, hPitch: -2 });
+    const swap = len * 0.66;
+    setFace(npc, lt < swap ? 'smile' : 'blank');
+    grade.uniforms.flash.value = lt >= swap + 0.08 ? Math.exp(-(lt - swap - 0.08) * 10) * 0.8 : 0;
+    const np = npc.root.position;
+    const push = ramp(lt, swap, swap + 0.15) * 0.8;
+    shoot(V(np.x - 1.0, 4.7, np.z + 6.6 - push).add(shake(lt, 0.025)), V(np.x - 0.3, 4.2, np.z - 8), 40, V(np.x, 4.6, np.z + 0.3), 0.0045);
+    keyLights(np);
+    spotOn(np, 150);
+  },
+  (lt, u, len) => {
+    const split = len * 0.66;
+    if (lt < split) {
+      const spots = [[-6.4, -86.5, 14], [-3.6, -88.2, 0], [-0.9, -86.9, -12]];
+      spots.forEach(([x, z, yaw], i) => {
+        const n = npcs[i + 1];
+        place(n, x, z, yaw);
+        pose(n, { hRoll: [8, -6, 11][i], hYaw: [-10, 6, -4][i], hPitch: -3, tYaw: 0 });
+        setFace(n, 'blank');
+      });
+      const k = ramp(lt, 0, split);
+      shoot(V(-3.4, 4.3, lerp(-70.5, -73, k)).add(shake(lt, 0.02)), V(-3.6, 3.3, -87.5), 42, V(-3.6, 4.4, -87.2), 0.0028);
+      keyLights(V(-3.6, 0, -87.5));
+      spotOn(V(-3.6, 0, -87.5), 190);
+    } else {
+      const l = lt - split;
+      place(hero, -1, -4);
+      const turn = 1 - ramp(l, 0, 0.35);
+      pose(hero, { hYaw: -24 * turn, tYaw: -8 * turn, hPitch: 2 });
+      setFace(hero, 'neutral');
+      shoot(V(-0.4, 4.35, 2.8 - 0.4 * ramp(l, 0, 1.2)).add(shake(lt, 0.02)), V(-0.4, 4.3, -10), 42, V(-1, 4.6, -3.5), 0.006);
+      keyLights(hero.root.position);
+      spotOn(V(-99, 0, 0), 0);
+    }
+  },
+  (lt, u, len) => {
+    const z = -24 + lt * WALK;
+    place(hero, -1, z);
+    pose(hero, { ph: phaseAt(lt * WALK) + 0.6, amp: 1, hPitch: 10 });
+    setFace(hero, 'sad');
+    shoot(V(0.4, 2.8, z + 9.6).add(shake(lt, 0.035)), V(-0.9, 3.4, z), 45, V(-1, 3.5, z), 0.0028);
+    keyLights(hero.root.position);
+    spotOn(V(-99, 0, 0), 0);
+  },
+  (lt, u, len) => {
+    const z = -16 + lt * WALK;
+    place(hero, -1, z);
+    pose(hero, { ph: phaseAt(lt * WALK) + 2.1, amp: 1, hPitch: 10 });
+    setFace(hero, 'sad');
+    place(shadow, 2.6, z - 12.5);
+    pose(shadow, { ph: phaseAt(lt * WALK) + 2.1, amp: 1, lean: 1, hRoll: 10 });
+    shoot(V(-0.1, 0.9, z + 9.5).add(shake(lt, 0.02)), V(-0.6, 2.1, z - 6), 46, V(-1, 0.8, z + 0.3), 0.0032);
+    keyLights(hero.root.position);
+    spotOn(V(-99, 0, 0), 0);
+  },
+  (lt, u, len) => {
+    const sp = WALK * (1 - ramp(lt, 0, len * 0.55));
+    let d = 0; for (let i = 0, n = 60; i < n; i++) { const tt = (i + 0.5) * lt / n; d += WALK * (1 - ramp(tt, 0, len * 0.55)) * lt / n; }
+    const z = -6 + d;
+    place(hero, -1, z);
+    const amp = 1 - ramp(lt, 0, len * 0.6);
+    const g = ramp(lt, len * 0.5, len * 0.75);
+    pose(hero, { ph: phaseAt(d) + 0.4, amp, hPitch: lerp(9, 3, ramp(lt, 0, len)), hYaw: 10 * g, tYaw: 4 * g });
+    setFace(hero, lt < len * 0.5 ? 'sad' : 'glance');
+    const dist = 7.4 - 0.5 * u;
+    shoot(V(-0.4, 4.35, z + dist).add(shake(lt, 0.02)), V(-0.4, 4.3, z - 6), 42, V(-1, 4.6, z + 0.5), 0.006);
+    keyLights(hero.root.position);
+    spotOn(V(-99, 0, 0), 0);
+  },
+  (lt, u, len) => {
+    place(hero, -1, -4);
+    const hit = len * 0.5;
+    const j = ramp(lt, hit, hit + 0.12) - 0.4 * ramp(lt, hit + 0.12, hit + 0.5);
+    pose(hero, { hYaw: 10 + 6 * j, tYaw: 4, hPitch: 3 - 6 * j, tPitch: -4 * j, armL: [-14 * j, 0, 8 * j], armR: [-14 * j, 0, -8 * j] });
+    setFace(hero, lt < hit ? 'glance' : 'shock');
+    const kick = lt > hit ? Math.exp(-(lt - hit) * 9) : 0;
+    const dist = 4.6 - 0.35 * u - 0.7 * ramp(lt, hit, hit + 0.12);
+    shoot(V(-0.75, 4.62, -4 + dist).add(shake(lt * 1.3, 0.015 + 0.07 * kick)), V(-0.85, 4.62, -12), 38, V(-1, 4.7, -3.5), 0.007);
+    keyLights(hero.root.position);
+    spotOn(V(-99, 0, 0), 0);
+  },
+  (lt, u, len) => {
+    place(hero, -1, -4, -180 * ramp(lt, len * 0.15, len * 0.95));
+    const lead = ramp(lt, 0, len * 0.4) * (1 - ramp(lt, len * 0.6, len));
+    pose(hero, { hYaw: -30 * lead, tYaw: -12 * lead, hPitch: 2 });
+    setFace(hero, 'shock');
+    shoot(V(-0.6, 4.2, 2.4).add(shake(lt, 0.025)), V(-0.8, 4.1, -10), 42, V(-1, 4.6, -3.6), 0.006);
+    keyLights(hero.root.position);
+    spotOn(V(-99, 0, 0), 0);
+  },
+  (lt, u, len) => {
+    place(hero, -1, -4, 146);
+    pose(hero, { hPitch: 1, hYaw: 4 });
+    place(dbl, DX, DZ, DYAW);
+    pose(dbl, { hRoll: 4 * ramp(lt, 0, len), hPitch: 4 });
+    setFace(dbl, 'neutral');
+    const k = ramp(lt, 0, len);
+    shoot(V(-2.6, 4.9, 4.8 - 0.9 * k).add(shake(lt, 0.02)), V(3.0, 4.3, -12.5), 34, V(DX, 4.6, DZ), 0.005);
+    keyLights(V(DX, 0, DZ));
+    spotOn(V(DX, 0, DZ), 170 * flick(lt, len * 0.1));
+  },
+  (lt, u, len) => {
+    place(hero, -1, -4, 146);
+    place(dbl, DX, DZ, DYAW);
+    pose(dbl, { hRoll: 4 + 3 * ramp(lt, 0, len), hPitch: 7, tPitch: 2, armL: [0, 0, -2], armR: [0, 0, 2] });
+    setFace(dbl, 'cry');
+    const dist = 5.2 - 1.1 * ramp(lt, 0, len);
+    const dir = V(Math.sin(DYAW * D), 0, Math.cos(DYAW * D));
+    shoot(V(DX, 4.5, DZ).addScaledVector(dir, dist).add(shake(lt, 0.018)), V(DX, 4.5, DZ).addScaledVector(dir, -8), 40, V(DX, 4.6, DZ).addScaledVector(dir, 0.5), 0.007);
+    keyLights(V(DX, 0, DZ));
+    spotOn(V(DX, 0, DZ), 115 * flick(lt, len * 0.75));
+  },
+];
+
+function frame(t) {
+  for (const c of all) c.root.visible = false;
+  grade.uniforms.flash.value = 0;
+  const L = TIMING.lines;
+  let i = 0;
+  L.forEach((l, k) => { if (t >= l.start) i = k; });
+  const start = L[i].start, end = (L[i + 1] ? L[i + 1].start : TIMING.duration);
+  const len = end - start;
+  const lt = Math.max(0, t - start);
+  SHOTS[i](lt, clamp(lt / len), len);
+  moon.position.set(cam.position.x - 40, 70, cam.position.z - 60);
+  moon.target.position.set(cam.position.x, 0, cam.position.z - 10);
+  grade.uniforms.seed.value = (t * 977) % 100;
+  composer.render();
+  ctx.drawImage(renderer.domElement, 0, 0, W, H);
+}
+
+async function init() {
+  const [charG, streetG, timing, ...faceTex] = await Promise.all([
+    load('r6.glb'), load('street.glb'), fetch('timing.json').then(r => r.json()), ...FACE_NAMES.map(n => tex(`face_${n}.png`)),
+  ]);
+  TIMING = timing;
+  FACES = Object.fromEntries(FACE_NAMES.map((n, i) => [n, faceTex[i]]));
+  const street = streetG.scene;
+  street.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = !/Road|Sidewalk|Curb/.test(o.name);
+    o.receiveShadow = true;
+    const m = o.material;
+    if (TINTS[m.name]) m.color.setHex(TINTS[m.name]);
+    if (m.map) m.map.anisotropy = 8;
+    if (/Window\d/.test(m.name)) { m.emissiveIntensity = 2.4; o.castShadow = false; }
+    if (m.name === 'LampGlass') { m.emissiveIntensity = 7; o.castShadow = false; }
+    if (m.name === 'Road') { m.roughness = 0.42; m.envMapIntensity = 1.5; }
+  });
+  scene.add(street);
+  street.traverse(o => {
+    if (/^LampLight\d+/.test(o.name)) {
+      const s = new THREE.SpotLight(0xffb468, 260, 34, 1.15, 0.7, 2);
+      s.position.copy(o.getWorldPosition(V(0, 0, 0)));
+      s.target.position.copy(s.position).setY(0);
+      const pl = new THREE.PointLight(0xffa860, 6, 9, 2);
+      pl.position.copy(s.position);
+      scene.add(s, s.target, pl);
+      lamps.push(s);
+    }
+  });
+  lamps.sort((a, b) => b.position.z - a.position.z);
+  lamps.forEach((l, i) => { l.castShadow = i > 0 && i < 4; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.04; });
+  for (const [x, z, c, i] of [[-11.5, -9, 0xff9d4a, 10], [11.5, -16, 0xffb35c, 9], [-11.5, -30, 0xff9d4a, 10], [11.5, -44, 0xffb35c, 10], [11.5, -62, 0xffb35c, 10], [-11.5, -76, 0xff9d4a, 10]]) {
+    const p = new THREE.PointLight(c, i, 12, 2);
+    p.position.set(x, 7, z);
+    scene.add(p);
+  }
+
+  const src = charG.scene;
+  dbl = makeChar(src, 'double');
+  shadow = makeChar(src, 'shadow');
+  shadowLook(shadow);
+  const looks = [[0x2f9e9a, 0x2b2f3a, 0x5a3624, 'smile'], [0x6b4f9e, 0x23262e, 0x1f1a17, 'blank'], [0x9e4f4f, 0x30343c, 0x2a2420, 'blank'], [0x4f7a9e, 0x2c2a26, 0x3b2a20, 'blank']];
+  for (const l of looks) { const n = makeChar(src, 'npc'); recolor(n, ...l); npcs.push(n); }
+  hero = makeChar(src, 'hero');
+  hero.b.Head.add(partyHat());
+  dbl.b.Head.add(partyHat());
+  document.getElementById('load').remove();
+}
+
+window.__ready = (async () => { await init(); })();
+window.__frame = async t => { await window.__ready; frame(t); return out.toDataURL('image/jpeg', 0.93); };
+window.__duration = async () => { await window.__ready; return TIMING.duration; };
+
+async function gpuRender() {
+  const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/+esm');
+  const status = document.createElement('div');
+  status.id = 'gpu-status';
+  status.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:14px;background:#000c;color:#fff;font:600 18px system-ui;text-align:center;z-index:9';
+  document.body.appendChild(status);
+  const fps = 30, n = Math.round(TIMING.duration * fps);
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
+  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { status.textContent = 'Error: ' + e.message; } });
+  enc.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: 18_000_000, framerate: fps, avc: { format: 'avc' } });
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) {
+    frame(i / fps);
+    const vf = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    enc.encode(vf, { keyFrame: i % 60 === 0 });
+    vf.close();
+    if (enc.encodeQueueSize > 6) await new Promise(r => enc.addEventListener('dequeue', r, { once: true }));
+    if (i % 10 === 0) { status.textContent = `Rendering ${i}/${n}`; await new Promise(r => setTimeout(r, 0)); }
+  }
+  await enc.flush();
+  muxer.finalize();
+  const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (P.get('name') || 'scene') + '.mp4';
+  document.body.appendChild(a);
+  a.click();
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  status.textContent = `Done: ${n} frames in ${secs}s`;
+  window.__gpuDone = { frames: n, seconds: Number(secs), bytes: blob.size };
+}
+
+if (GPU) {
+  window.__ready.then(gpuRender).catch(err => { document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff">' + String(err) + '</p>'); });
+}
+
+if (!CAPTURE) {
+  window.__ready.then(() => {
+    const start = performance.now();
+    const loop = () => { frame(((performance.now() - start) / 1000) % TIMING.duration); requestAnimationFrame(loop); };
+    loop();
+  }).catch(err => { document.getElementById('load').textContent = 'Could not load the scene.'; console.error(err); });
+}
+}
+</script>
+</body>
+</html>
