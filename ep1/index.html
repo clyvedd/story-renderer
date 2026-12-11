@@ -227,20 +227,51 @@ function rot(b, x, y, z) {
   b.quaternion.copy(b.userData.rest).multiply(q.setFromEuler(e));
 }
 
+let NOW = 0, ANIMS = null;
+const QI = new THREE.Quaternion();
+const BONES = ['Torso', 'Head', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg'];
+const sq = new THREE.Quaternion(), sq2 = new THREE.Quaternion();
+function sample(name, t) {
+  const a = ANIMS[name], T = a.times, n = T.length;
+  let x = a.loop ? ((t % a.length) + a.length) % a.length : Math.min(t, a.length);
+  let i = 0;
+  while (i < n - 1 && T[i + 1] <= x) i++;
+  const j = Math.min(i + 1, n - 1);
+  const k = j === i ? 0 : (x - T[i]) / (T[j] - T[i]);
+  const res = {};
+  for (const b of BONES) {
+    const A = a.tracks[b][i], B = a.tracks[b][j];
+    const q = new THREE.Quaternion(A[0], A[1], A[2], A[3]).slerp(sq.set(B[0], B[1], B[2], B[3]), k);
+    res[b] = { q, p: V(lerp(A[4], B[4], k), lerp(A[5], B[5], k), lerp(A[6], B[6], k)) };
+  }
+  return res;
+}
+
 function pose(c, o = {}) {
   const b = c.b;
-  const amp = o.amp || 0, s = Math.sin(o.ph || 0);
-  const leg = 31 * amp * s;
-  b.Root.position.copy(b.Root.userData.pos);
-  b.Root.position.y -= 1.97 * (1 - Math.cos(leg * D));
-  rot(b.LeftLeg, leg, 0, 0);
-  rot(b.RightLeg, -leg, 0, 0);
-  const arm = 27 * amp * s;
-  const aL = o.armL || [0, 0, 0], aR = o.armR || [0, 0, 0];
-  rot(b.LeftArm, -arm - 3 + aL[0], aL[1], 4 + aL[2]);
-  rot(b.RightArm, arm - 3 + aR[0], aR[1], -4 + aR[2]);
-  rot(b.Torso, (o.lean ?? 4) * amp + 1.5 + (o.tPitch || 0), -4 * amp * s + (o.tYaw || 0), 2.2 * amp * s + (o.tRoll || 0));
-  rot(b.Head, (o.hPitch || 0) + 1.5 * amp * Math.sin((o.ph || 0) * 2), o.hYaw || 0, (o.hRoll || 0) - 1.5 * amp * s);
+  const amp = o.amp || 0;
+  const move = o.anim || 'walk';
+  const animT = o.animT ?? ((o.ph || 0) / (Math.PI * 2)) * STRIDE / 14.5;
+  const A = amp > 0 ? sample(move, animT) : null;
+  const I = amp < 1 ? sample(o.still || 'idle', NOW + (c.idleOffset || 0)) : null;
+  const extra = {
+    Torso: [(o.lean ?? 3) * amp + 1.5 + (o.tPitch || 0), o.tYaw || 0, o.tRoll || 0],
+    Head: [o.hPitch || 0, o.hYaw || 0, o.hRoll || 0],
+    LeftArm: o.armL || [0, 0, 0], RightArm: o.armR || [0, 0, 0], LeftLeg: [0, 0, 0], RightLeg: [0, 0, 0],
+  };
+  const pos = V(0, 0, 0);
+  for (const name of BONES) {
+    const bone = b[name];
+    sq2.copy(QI);
+    if (I) sq2.copy(I[name].q);
+    if (A) sq2.slerp(A[name].q, amp);
+    const ex = extra[name];
+    e.set(ex[0] * D, ex[1] * D, ex[2] * D, 'YXZ');
+    bone.quaternion.copy(bone.userData.rest).multiply(sq2).multiply(q.setFromEuler(e));
+  }
+  if (A) pos.addScaledVector(A.Torso.p, amp);
+  if (I) pos.addScaledVector(I.Torso.p, 1 - amp);
+  b.Root.position.copy(b.Root.userData.pos).add(pos);
 }
 
 function place(c, x, z, yaw = 0, y = 0) {
@@ -417,6 +448,7 @@ const SHOTS = [
 function frame(t) {
   for (const c of all) c.root.visible = false;
   grade.uniforms.flash.value = 0;
+  NOW = t;
   const L = TIMING.lines;
   let i = 0;
   L.forEach((l, k) => { if (t >= l.start) i = k; });
@@ -432,8 +464,8 @@ function frame(t) {
 }
 
 async function init() {
-  const [charG, streetG, timing, ...faceTex] = await Promise.all([
-    load('r6.glb'), load('street.glb'), fetch('timing.json').then(r => r.json()), ...FACE_NAMES.map(n => tex(`face_${n}.png`)),
+  const [charG, streetG, timing, , ...faceTex] = await Promise.all([
+    load('r6.glb'), load('street.glb'), fetch('timing.json').then(r => r.json()), fetch('anims_r6.json').then(r => r.json()).then(a => { ANIMS = a; }), ...FACE_NAMES.map(n => tex(`face_${n}.png`)),
   ]);
   TIMING = timing;
   FACES = Object.fromEntries(FACE_NAMES.map((n, i) => [n, faceTex[i]]));
@@ -474,7 +506,7 @@ async function init() {
   shadow = makeChar(src, 'shadow');
   shadowLook(shadow);
   const looks = [[0x2f9e9a, 0x2b2f3a, 0x5a3624, 'smile'], [0x6b4f9e, 0x23262e, 0x1f1a17, 'blank'], [0x9e4f4f, 0x30343c, 0x2a2420, 'blank'], [0x4f7a9e, 0x2c2a26, 0x3b2a20, 'blank']];
-  for (const l of looks) { const n = makeChar(src, 'npc'); recolor(n, ...l); npcs.push(n); }
+  for (const l of looks) { const n = makeChar(src, 'npc'); recolor(n, ...l); n.idleOffset = npcs.length * 0.37; npcs.push(n); }
   hero = makeChar(src, 'hero');
   hero.b.Head.add(partyHat());
   dbl.b.Head.add(partyHat());
