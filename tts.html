@@ -17,7 +17,7 @@ import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm';
 const P = new URLSearchParams(location.search);
 const ep = P.get('ep') || 'ep1';
 const speed = Number(P.get('speed') || 1);
-const GAP = 1.2;
+const GAP = Number(P.get('gap') || 0.25);
 const status = document.getElementById('status');
 const say = t => { status.textContent = t; };
 
@@ -36,12 +36,16 @@ function wav(samples, rate) {
 async function run() {
   const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'wasm' });
   let items;
-  if (P.has('samples')) {
+  if (P.has('sampler')) {
+    const line = P.get('line') || "No way. You inherited one billion dollars?!";
+    items = P.get('sampler').split(',').map(v => ({ voice: v, text: line }));
+  } else if (P.has('samples')) {
     const script = await fetch(`${ep}/script.json`).then(r => r.json());
-    items = P.get('samples').split(',').map(v => ({ voice: v, text: script.lines[0] }));
+    items = P.get('samples').split(',').map(v => ({ voice: v, text: script.lines[0].text || script.lines[0] }));
   } else {
-    const script = await fetch(`${ep}/script.json`).then(r => r.json());
-    items = script.lines.map(text => ({ voice: P.get('voice') || 'am_puck', text }));
+    const script = await fetch(`${ep}/script.json?v=${Date.now()}`).then(r => r.json());
+    const map = Object.fromEntries((P.get('cast') || '').split(',').filter(Boolean).map(x => x.split(':')));
+    items = script.lines.map(l => typeof l === 'string' ? { voice: P.get('voice') || 'am_puck', text: l } : { voice: map[l.who] || 'am_puck', text: l.text });
   }
   const parts = [], durations = [];
   let rate = 24000;
