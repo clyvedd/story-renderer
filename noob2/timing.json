@@ -1,0 +1,53 @@
+{
+ "duration": 28.06,
+ "shots": [
+  {
+   "name": "give",
+   "start": 0.0
+  },
+  {
+   "name": "knew",
+   "start": 2.282
+  },
+  {
+   "name": "mine",
+   "start": 3.652
+  },
+  {
+   "name": "out",
+   "start": 7.702
+  },
+  {
+   "name": "sorry",
+   "start": 10.163
+  },
+  {
+   "name": "worst",
+   "start": 12.712
+  },
+  {
+   "name": "thisway",
+   "start": 14.162
+  },
+  {
+   "name": "who",
+   "start": 16.532
+  },
+  {
+   "name": "friend",
+   "start": 17.802
+  },
+  {
+   "name": "where",
+   "start": 22.143
+  },
+  {
+   "name": "nobody",
+   "start": 23.283
+  },
+  {
+   "name": "myhouse",
+   "start": 24.89
+  }
+ ]
+}
