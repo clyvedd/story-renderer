@@ -1,0 +1,74 @@
+{
+ "duration": 70.89,
+ "shots": [
+  {
+   "name": "aerial",
+   "start": 0.0
+  },
+  {
+   "name": "everyone",
+   "start": 7.296
+  },
+  {
+   "name": "arrive",
+   "start": 10.686
+  },
+  {
+   "name": "ridiculous",
+   "start": 14.214
+  },
+  {
+   "name": "unpack",
+   "start": 17.535
+  },
+  {
+   "name": "computer",
+   "start": 21.344,
+   "knock": 5.137
+  },
+  {
+   "name": "clock",
+   "start": 27.301
+  },
+  {
+   "name": "ignore",
+   "start": 30.812
+  },
+  {
+   "name": "approach",
+   "start": 34.478
+  },
+  {
+   "name": "nobody",
+   "start": 39.386
+  },
+  {
+   "name": "across",
+   "start": 42.327
+  },
+  {
+   "name": "exceptone",
+   "start": 45.127
+  },
+  {
+   "name": "morning",
+   "start": 50.911
+  },
+  {
+   "name": "pale",
+   "start": 54.828
+  },
+  {
+   "name": "abandoned",
+   "start": 57.338
+  },
+  {
+   "name": "phone",
+   "start": 62.751
+  },
+  {
+   "name": "end",
+   "start": 68.29
+  }
+ ]
+}
