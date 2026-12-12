@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Noob Who Inherited $1 Billion</title>
+<meta name="claude:search" content="A vertical animated short in the style of Roblox story videos: a classic yellow noob inherits a billion dollars, gets a mansion, fake friends show up, and a note in a safe warns him about his lawyer. It plays like a phone video.">
+<style>
+/*
+VOICE: a phone short playing on loop, nothing around it but darkness
+IDEA: a vertical video frame
+PICTURE: the rendered scene itself, 9:16
+COLOUR and TYPE: black surround; captions in Montserrat 900 white with black outline
+LAYOUT: one centered 9:16 frame filling the height
+*/
+@font-face{font-family:Caps;src:url(montserrat-900.woff2) format("woff2");font-weight:900}
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#07080c;overflow:hidden;font:15px/1.4 system-ui,sans-serif;color:#cfd6e4}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#out{display:block;height:100%;max-width:100%;aspect-ratio:9/16;object-fit:contain;background:#000}
+#gl{position:absolute;left:-99999px;top:0}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;letter-spacing:.01em}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="out"></canvas></div>
+<div id="load">Loading scene…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+{
+const P = new URLSearchParams(location.search);
+const GPU = P.has('gpu');
+const CAPTURE = P.has('capture') || GPU;
+const W = CAPTURE ? 1080 : 720, H = CAPTURE ? 1920 : 1280;
+const D = Math.PI / 180;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ramp = (t, a, b) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const MX = 1000;
+
+const out = document.getElementById('out');
+out.width = W; out.height = H;
+const ctx = out.getContext('2d');
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.domElement.id = 'gl';
+document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xcfe3ff, 0.004);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const skyU = { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: new THREE.Color() } };
+const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, fog: false, depthWrite: false, uniforms: skyU,
+  vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform vec3 top,mid,bot,sunDir,sunCol;varying vec3 p;
+    void main(){
+      float y=p.y;
+      vec3 c=y>0.?mix(mid,top,pow(clamp(y,0.,1.),.6)):mix(mid,bot,clamp(-y*4.,0.,1.));
+      float s=max(dot(normalize(p),normalize(sunDir)),0.);
+      c+=sunCol*(pow(s,600.)*3.+pow(s,12.)*.35);
+      gl_FragColor=vec4(c,1.);
+    }`
+}));
+scene.add(skyMesh);
+
+const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6b8a4a, 1.2);
+const sun = new THREE.DirectionalLight(0xfff2dd, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 400 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.04;
+const fill = new THREE.PointLight(0xffe2c0, 10, 16, 2);
+const chand = new THREE.PointLight(0xffc98a, 0, 30, 1.6);
+const winLight = new THREE.PointLight(0xd6e8ff, 0, 26, 1.6);
+const doorLight = new THREE.SpotLight(0xffe0b0, 0, 30, 0.6, 0.6, 1.5);
+chand.castShadow = true;
+chand.shadow.mapSize.set(1024, 1024);
+scene.add(hemi, sun, sun.target, fill, chand, winLight, doorLight, doorLight.target);
+
+const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 1500);
+const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.setPixelRatio(1);
+composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.22, 0.4, 1.4);
+composer.addPass(bloom);
+const bokeh = new BokehPass(scene, cam, { focus: 8, aperture: 0.002, maxblur: 0.01 });
+composer.addPass(bokeh);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, seed: { value: 0 }, aspect: { value: W / H }, flash: { value: 0 }, warm: { value: 0 } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float seed,aspect,flash,warm;varying vec2 vUv;
+    float h(vec2 v){return fract(sin(dot(v,vec2(12.9898,78.233))+seed)*43758.5453);}
+    void main(){
+      vec3 c=texture2D(tDiffuse,vUv).rgb;
+      float l=dot(c,vec3(.2126,.7152,.0722));
+      c=mix(vec3(l),c,1.16);
+      c=(c-.5)*1.05+.5;
+      c+=vec3(.03,.012,-.02)*warm;
+      vec2 d=(vUv-.5)*vec2(aspect,1.);
+      c*=mix(1.,smoothstep(1.0,.3,length(d)*1.2),.4);
+      c+=(h(vUv*1000.)-.5)*.025;
+      c=mix(c,vec3(1.,.95,.8),flash);
+      gl_FragColor=vec4(c,1.);
+    }`
+});
+composer.addPass(grade);
+
+const loader = new GLTFLoader();
+const tl = new THREE.TextureLoader();
+const load = async u => {
+  const r = await fetch(u.replace(/\.glb$/, '-glb.txt'));
+  if (!r.ok) throw new Error('Missing ' + u);
+  const bytes = Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
+  return new Promise((res, rej) => loader.parse(bytes.buffer, '', res, rej));
+};
+const tex = u => new Promise((res, rej) => tl.load(u, t => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; res(t); }, undefined, rej));
+const FACE_NAMES = ['noob', 'noob_happy', 'noob_shock', 'noob_sus', 'lawyer', 'lawyer_evil', 'friend1', 'friend2', 'mystery'];
+const TINTS = { Plaster0: 0xf0e6da, Plaster1: 0xd2c6ea, Plaster2: 0xc8d6e6, Plaster3: 0xeccdc4 };
+
+let TIMING, FACES, noob, lawyer, f1, f2, myst, street, mansion, limo, car, safeDoor, note, bills;
+const all = [], windowMats = [], lampLights = [];
+let lampGlass = null;
+const STRIDE = 3.8;
+
+function makeChar(src) {
+  const root = cloneSkinned(src);
+  const c = { root, b: {}, face: null, mats: {} };
+  root.traverse(o => {
+    if (o.isBone) { c.b[o.name] = o; o.userData.rest = o.quaternion.clone(); o.userData.pos = o.position.clone(); }
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      o.material = o.material.clone();
+      c.mats[o.material.name] = c.mats[o.material.name] || [];
+      c.mats[o.material.name].push(o);
+      if (o.material.name === 'Face') c.face = o.material;
+    }
+  });
+  scene.add(root);
+  all.push(c);
+  return c;
+}
+
+function dress(c, { shirt, arms, skin, pants, shoes, hair, face }) {
+  const flat = (col, r = 0.8) => new THREE.MeshStandardMaterial({ color: col, roughness: r });
+  const set = (name, m) => (c.mats[name] || []).forEach(o => { o.material = m; });
+  set('Sweater', flat(shirt));
+  set('SweaterArm', flat(arms ?? shirt));
+  set('Skin', flat(skin));
+  set('Pants', flat(pants));
+  set('Shoe', flat(shoes, 0.6));
+  if (hair === null) (c.mats.Hair || []).forEach(o => { o.visible = false; });
+  else (c.mats.Hair || []).forEach(o => { o.material = o.material.clone(); o.material.color.setHex(hair); o.material.roughness = 0.7; });
+  c.shirtMats = (c.mats.Sweater || []).map(o => o.material);
+  setFace(c, face);
+}
+
+function setFace(c, f) {
+  if (c.face && c.face.map !== FACES[f]) { c.face.map = FACES[f]; c.face.needsUpdate = true; }
+}
+
+function attach(c, bone, mesh, pos, rotv = [0, 0, 0]) {
+  mesh.position.set(...pos);
+  mesh.rotation.set(...rotv);
+  mesh.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  c.b[bone].add(mesh);
+  return mesh;
+}
+
+function sunglasses() {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: 0x0b0b0e, roughness: 0.15, metalness: 0.6 });
+  const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.06), m);
+  const l2 = l1.clone();
+  l1.position.x = -0.24; l2.position.x = 0.24;
+  const br = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.05), m);
+  br.position.y = 0.04;
+  g.add(l1, l2, br);
+  return g;
+}
+
+function chain() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffc23a, roughness: 0.25, metalness: 1 });
+  const t = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 10, 40, Math.PI), m);
+  t.rotation.z = Math.PI;
+  const med = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20), m);
+  med.rotation.x = Math.PI / 2;
+  med.position.y = -0.64;
+  const g = new THREE.Group();
+  g.add(t, med);
+  return g;
+}
+
+function tie() {
+  const g = new THREE.Group();
+  const w = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.05), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.7 }));
+  w.position.y = 0.78;
+  const t = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.05), new THREE.MeshStandardMaterial({ color: 0x9b1c22, roughness: 0.6 }));
+  t.position.set(0, 0.2, 0.01);
+  g.add(w, t);
+  return g;
+}
+
+function rich(on, glasses = true) {
+  noob.richItems.forEach((m, i) => { m.visible = on && (i > 0 || glasses); });
+  noob.shirtMats.forEach(m => m.color.setHex(on ? 0xf2c230 : 0x1f6fd1));
+  (noob.mats.SweaterArm || []).forEach(o => o.material.color.setHex(on ? 0xf2c230 : 0xf5cd30));
+  (noob.mats.Pants || []).forEach(o => o.material.color.setHex(on ? 0x1b1b22 : 0x58a13a));
+}
+
+function noteTexture() {
+  const c = document.createElement('canvas');
+  c.width = 683; c.height = 1024;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f4eedc'; g.fillRect(0, 0, 683, 1024);
+  g.strokeStyle = 'rgba(120,150,200,.35)'; g.lineWidth = 3;
+  for (let y = 110; y < 1024; y += 80) { g.beginPath(); g.moveTo(30, y); g.lineTo(653, y); g.stroke(); }
+  g.fillStyle = '#1c1a2a';
+  g.textAlign = 'center';
+  const line = (txt, y, font, col = '#1c1a2a') => { g.fillStyle = col; g.font = font; g.fillText(txt, 341, y); };
+  line("If you're", 150, 'italic 700 66px Georgia, serif');
+  line('reading this...', 235, 'italic 700 66px Georgia, serif');
+  line('TRUST', 410, 'italic 900 118px Georgia, serif');
+  line('NOBODY.', 540, 'italic 900 118px Georgia, serif');
+  line('Especially', 700, 'italic 700 70px Georgia, serif');
+  line('your lawyer.', 850, 'italic 900 92px Georgia, serif', '#9b1c22');
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+const ENVS = {
+  day: { top: 0x3f86e0, mid: 0xbfdcff, bot: 0x9fb7cf, sunCol: 0xfff4d6, fog: 0xcfe3ff, fogD: 0.0035, sun: 2.1, sunC: 0xfff2dd, hemi: 0.9, hemiSky: 0xbfd8ff, hemiGround: 0x6b8a4a, exp: 0.82, warm: 0 },
+  sunset: { top: 0x3b3f8a, mid: 0xff9a5c, bot: 0x6b4a6a, sunCol: 0xffb070, fog: 0xe8a27a, fogD: 0.006, sun: 2.6, sunC: 0xffa060, hemi: 0.75, hemiSky: 0xffb38a, hemiGround: 0x4a3a2a, exp: 1.0, warm: 1 },
+  interior: { top: 0x20160f, mid: 0x20160f, bot: 0x20160f, sunCol: 0x000000, fog: 0x2a1d14, fogD: 0.0001, sun: 0, sunC: 0xffffff, hemi: 0.55, hemiSky: 0xfff0dd, hemiGround: 0x3a2a20, exp: 1.05, warm: 0.4 },
+};
+function env(name, focus, sunAz = 40, sunEl = 55) {
+  const e = ENVS[name];
+  skyU.top.value.setHex(e.top); skyU.mid.value.setHex(e.mid); skyU.bot.value.setHex(e.bot); skyU.sunCol.value.setHex(e.sunCol);
+  const dir = V(Math.cos(sunEl * D) * Math.sin(sunAz * D), Math.sin(sunEl * D), Math.cos(sunEl * D) * Math.cos(sunAz * D));
+  skyU.sunDir.value.copy(dir);
+  scene.fog.color.setHex(e.fog); scene.fog.density = e.fogD;
+  sun.intensity = e.sun; sun.color.setHex(e.sunC);
+  sun.position.copy(focus).addScaledVector(dir, 120);
+  sun.target.position.copy(focus);
+  hemi.intensity = e.hemi; hemi.color.setHex(e.hemiSky); hemi.groundColor.setHex(e.hemiGround);
+  renderer.toneMappingExposure = e.exp;
+  grade.uniforms.warm.value = e.warm;
+  const inside = name === 'interior';
+  chand.intensity = inside ? 140 : 0;
+  winLight.intensity = inside ? 60 : 0;
+  scene.environmentIntensity = inside ? 0.25 : 0.5;
+  bloom.threshold = inside ? 1.1 : 1.4;
+}
+
+function streetDay() {
+  for (const m of windowMats) m.emissiveIntensity = 0.12;
+  if (lampGlass) lampGlass.emissiveIntensity = 0;
+  for (const l of lampLights) l.intensity = 0;
+}
+
+const e3 = new THREE.Euler(), q3 = new THREE.Quaternion();
+const e = new THREE.Euler(), q = new THREE.Quaternion();
+function rot(b, x, y, z) {
+  e.set(x * D, y * D, z * D, 'YXZ');
+  b.quaternion.copy(b.userData.rest).multiply(q.setFromEuler(e));
+}
+
+let NOW = 0, ANIMS = null;
+const QI = new THREE.Quaternion();
+const BONES = ['Torso', 'Head', 'LeftArm', 'RightArm', 'LeftLeg', 'RightLeg'];
+const sq = new THREE.Quaternion(), sq2 = new THREE.Quaternion();
+function sample(name, t) {
+  const a = ANIMS[name], T = a.times, n = T.length;
+  let x = a.loop ? ((t % a.length) + a.length) % a.length : Math.min(t, a.length);
+  let i = 0;
+  while (i < n - 1 && T[i + 1] <= x) i++;
+  const j = Math.min(i + 1, n - 1);
+  const k = j === i ? 0 : (x - T[i]) / (T[j] - T[i]);
+  const res = {};
+  for (const b of BONES) {
+    const A = a.tracks[b][i], B = a.tracks[b][j];
+    const q = new THREE.Quaternion(A[0], A[1], A[2], A[3]).slerp(sq.set(B[0], B[1], B[2], B[3]), k);
+    res[b] = { q, p: V(lerp(A[4], B[4], k), lerp(A[5], B[5], k), lerp(A[6], B[6], k)) };
+  }
+  return res;
+}
+
+function pose(c, o = {}) {
+  const b = c.b;
+  const amp = o.amp || 0;
+  const move = o.anim || 'walk';
+  const animT = o.animT ?? ((o.ph || 0) / (Math.PI * 2)) * STRIDE / 14.5;
+  const A = amp > 0 ? sample(move, animT) : null;
+  const I = amp < 1 ? sample(o.still || 'idle', NOW + (c.idleOffset || 0)) : null;
+  const extra = {
+    Torso: [(o.lean ?? 3) * amp + 1.5 + (o.tPitch || 0), o.tYaw || 0, o.tRoll || 0],
+    Head: [o.hPitch || 0, o.hYaw || 0, o.hRoll || 0],
+    LeftArm: o.armL || [0, 0, 0], RightArm: o.armR || [0, 0, 0], LeftLeg: [0, 0, 0], RightLeg: [0, 0, 0],
+  };
+  const pos = V(0, 0, 0);
+  for (const name of BONES) {
+    const bone = b[name];
+    sq2.copy(QI);
+    if (I) sq2.copy(I[name].q);
+    if (A) sq2.slerp(A[name].q, amp);
+    const ex = extra[name];
+    e.set(ex[0] * D, ex[1] * D, ex[2] * D, 'YXZ');
+    bone.quaternion.copy(bone.userData.rest).multiply(sq2).multiply(q.setFromEuler(e));
+  }
+  if (A) pos.addScaledVector(A.Torso.p, amp);
+  if (I) pos.addScaledVector(I.Torso.p, 1 - amp);
+  b.Root.position.copy(b.Root.userData.pos).add(pos);
+}
+
+function place(c, x, z, yaw = 0, y = 0) {
+  c.root.visible = true;
+  c.root.position.set(x, y, z);
+  c.root.rotation.set(0, yaw * D, 0);
+}
+
+function shake(t, a) {
+  return V((Math.sin(t * 1.7) * 0.6 + Math.sin(t * 3.9 + 1) * 0.4) * a, (Math.sin(t * 2.3 + 2) * 0.6 + Math.sin(t * 4.7) * 0.4) * a, 0);
+}
+
+function shoot(pos, target, fov, focusPoint, aperture) {
+  cam.fov = fov;
+  cam.position.copy(pos);
+  cam.lookAt(target);
+  cam.updateProjectionMatrix();
+  bokeh.uniforms.focus.value = cam.position.distanceTo(focusPoint || target);
+  bokeh.uniforms.aperture.value = aperture;
+}
+
+
+
+function keyFill(p, k = 10) {
+  fill.position.set(p.x + 2.5, 5.5, p.z + 4);
+  fill.intensity = k * 0.6;
+}
+
+function show(...items) { for (const o of [street, mansion, limo, car, safeDoor, note]) o.visible = false; for (const o of items) o.visible = true; }
+
+const BILLS = 160;
+function moneyRain(center, t0, t, spread = 7) {
+  const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), pp = V(0, 0, 0), sc = V(1.6, 1.6, 1.6), eu = new THREE.Euler();
+  const k = t - t0;
+  bills.visible = k > 0;
+  for (let i = 0; i < BILLS; i++) {
+    const r1 = Math.sin(i * 12.9898) * 43758.5453 % 1, r2 = Math.sin(i * 78.233) * 12345.678 % 1, r3 = Math.sin(i * 3.7) * 999.1 % 1;
+    const life = (k * (0.55 + Math.abs(r3) * 0.4) + Math.abs(r1) * 3) % 3.2;
+    pp.set(center.x + r1 * spread + Math.sin(k * 2 + i) * 0.6, center.y + 11 - life * 3.6, center.z + r2 * spread);
+    eu.set(k * (2 + r1 * 3) + i, k * (1.5 + r2 * 2), k * (2.5 + r3 * 2));
+    qq.setFromEuler(eu);
+    m.compose(pp, qq, sc);
+    bills.setMatrixAt(i, m);
+  }
+  bills.instanceMatrix.needsUpdate = true;
+}
+
+const flash = (lt, t0, k = 10, a = 0.7) => lt >= t0 ? Math.exp(-(lt - t0) * k) * a : 0;
+const SH = (lt, a) => shake(lt, a);
+
+const STREET_Z = -14;
+let CUR = {};
+const SHOTS = {
+  broke(lt, u, len) {
+    env('day', V(0, 0, 0)); streetDay(); show(street, limo);
+    const z = STREET_Z + 2.6 * lt;
+    place(noob, -1.2, z);
+    pose(noob, { anim: 'sadwalk', animT: lt * 1.1, amp: 1, hPitch: 12, lean: 0 });
+    setFace(noob, 'noob');
+    const arrive = ramp(lt, len * 0.45, len * 0.95);
+    limo.position.set(3.6, 0, lerp(z - 45, z + 0.5, 1 - Math.pow(1 - arrive, 3)));
+    limo.rotation.set(0, 0, 0);
+    shoot(V(-0.2, 3.2, z + 9).add(SH(lt, 0.03)), V(-0.6, 3.2, z), 45, V(-1.2, 3.5, z), 0.0016);
+    keyFill(noob.root.position);
+  },
+  excuse(lt, u, len) {
+    env('day', V(0, 0, 0)); streetDay(); show(street, limo);
+    const z = STREET_Z + 2.6 * 3.2;
+    place(noob, -1.2, z, 0);
+    const turn = ramp(lt, 0, 0.5);
+    pose(noob, { hYaw: 35 * turn, tYaw: 10 * turn });
+    setFace(noob, 'noob');
+    limo.position.set(3.6, 0, z + 0.5);
+    const step = ramp(lt, 0, 0.6);
+    place(lawyer, lerp(1.9, 1.5, step), z + 0.6, -90);
+    pose(lawyer, { ph: step * 4, amp: 1 - step, hPitch: 2 });
+    setFace(lawyer, 'lawyer');
+    shoot(V(0.2, 4.3, z + 8.2).add(SH(lt, 0.02)), V(0.2, 4.0, z), 42, V(0.2, 4.4, z), 0.003);
+    keyFill(V(0.2, 0, z));
+  },
+  billion(lt, u, len) {
+    env('day', V(0, 0, 0)); streetDay(); show(street, limo);
+    const z = STREET_Z + 2.6 * 3.2;
+    limo.position.set(3.6, 0, z + 0.5);
+    place(noob, -1.2, z, 35);
+    place(lawyer, 1.5, z + 0.6, -90);
+    const hit = CUR.hit ?? len * 0.5;
+    if (lt < hit) {
+      pose(lawyer, { hPitch: 3, armR: [-30 * ramp(lt, 0.2, 0.6), 0, -6] });
+      setFace(lawyer, 'lawyer');
+      pose(noob, { hYaw: 20 });
+      shoot(V(-1.5, 4.55, z + 2.8).add(SH(lt, 0.015)), V(1.7, 4.5, z + 0.6), 38, V(1.7, 4.6, z + 0.6), 0.006);
+      keyFill(V(1.7, 0, z));
+      bills.visible = false;
+    } else {
+      pose(noob, { hPitch: -6, tPitch: -4, armL: [-30, 0, 25], armR: [-30, 0, -25] });
+      pose(lawyer, {});
+      setFace(noob, 'noob_shock');
+      moneyRain(V(-1.2, 0, z), hit, lt, 6);
+      grade.uniforms.flash.value = flash(lt, hit, 9, 0.55);
+      const push = ramp(lt, hit, hit + 0.15);
+      shoot(V(-0.4, 4.6, z + 7.5 - 2.2 * push).add(SH(lt * 1.4, 0.02 + 0.08 * Math.exp(-(lt - hit) * 7))), V(-1.0, 4.4, z - 10), 42, V(-1.2, 4.7, z + 0.4), 0.005);
+      keyFill(noob.root.position);
+    }
+  },
+  mine(lt, u, len) {
+    env('day', V(MX, 0, -10), 30, 50); show(mansion);
+    place(noob, MX, 22, 0);
+    const k = ramp(lt, len * 0.35, len * 0.6);
+    pose(noob, { hPitch: -10 * (1 - k), tPitch: -3, armL: [-20 * k, 0, 30 * k], armR: [-20 * k, 0, -30 * k] });
+    setFace(noob, lt < len * 0.45 ? 'noob_shock' : 'noob_happy');
+    const y = lerp(1.6, 6.5, ramp(lt, 0, len));
+    shoot(V(MX + 0.5, y, 32 - 1.2 * u).add(SH(lt, 0.02)), V(MX, lerp(9, 7, u), -20), 48, V(MX, 4, 22), 0.0012);
+    keyFill(V(MX, 0, 22), 6);
+  },
+  allofit(lt, u, len) {
+    env('day', V(MX, 0, 0), 30, 50); show(mansion);
+    place(noob, MX - 1.3, 22, 15);
+    place(lawyer, MX + 1.6, 22.8, -20);
+    pose(noob, { hYaw: 20, hPitch: -4 });
+    setFace(noob, 'noob_happy');
+    pose(lawyer, { anim: 'point', animT: Math.min(lt * 1.1, 1.0), amp: 1, hYaw: -15 });
+    setFace(lawyer, 'lawyer');
+    if (lt > len * 0.45) {
+      const k = ramp(lt, len * 0.45, len);
+      shoot(V(MX - 0.6, 4.6, 27.6 - 0.6 * k).add(SH(lt, 0.012)), V(MX - 1.3, 4.5, 10), 38, V(MX - 1.3, 4.7, 22.4), 0.006);
+      keyFill(V(MX - 1.3, 0, 22));
+      return;
+    }
+    shoot(V(MX + 0.6, 4.3, 32.5 - 0.8 * u).add(SH(lt, 0.02)), V(MX + 0.2, 4.4, 10), 44, V(MX, 4.5, 22.4), 0.0025);
+    keyFill(V(MX, 0, 22.4));
+  },
+  montage(lt, u, len) {
+    env('day', V(MX, 0, 0), 30, 50); show(mansion, car);
+    rich(true);
+    const seg = Math.min(2, Math.floor(lt / (len / 3))), sl = lt - seg * len / 3;
+    car.position.set(MX + 4.5, 0, 12);
+    car.rotation.set(0, -25 * D, 0);
+    if (seg === 0) {
+      place(noob, MX, 18, 0);
+      pose(noob, { anim: 'cheer', animT: sl * 1.2, amp: 1 });
+      setFace(noob, 'noob_happy');
+      moneyRain(V(MX, 0, 18), 0, lt + 1, 6);
+      grade.uniforms.flash.value = flash(sl, 0, 12, 0.35);
+      shoot(V(MX + 0.4, 4.0, 28 - 1.6 * ramp(sl, 0, len / 3)), V(MX, 3.4, 10), 44, V(MX, 4.4, 18), 0.002);
+      keyFill(V(MX, 0, 18));
+    } else if (seg === 1) {
+      place(noob, MX + 2.2, 13.5, -60);
+      pose(noob, { anim: 'point', animT: Math.min(sl * 1.4, 1), amp: 1 });
+      setFace(noob, 'noob_happy');
+      bills.visible = false;
+      grade.uniforms.flash.value = flash(sl, 0, 12, 0.3);
+      shoot(V(MX - 3.5 + 1.2 * ramp(sl, 0, len / 3), 3.2, 23.5), V(MX + 3.0, 2.4, 12.5), 44, V(MX + 2.2, 3, 13.5), 0.002);
+      keyFill(V(MX + 3.5, 0, 13));
+    } else {
+      place(noob, MX, 18, 0);
+      pose(noob, { anim: 'dance', animT: sl * 1.3, amp: 1 });
+      setFace(noob, 'noob_happy');
+      moneyRain(V(MX, 0, 18), 0, lt + 2, 7);
+      grade.uniforms.flash.value = flash(sl, 0, 12, 0.3);
+      const a = sl * 1.6;
+      shoot(V(MX + Math.sin(a * 0.5) * 11, 4.2, 18 + Math.cos(a * 0.5) * 11), V(MX, 3.0, 18), 42, V(MX, 3.6, 18), 0.002);
+      keyFill(V(MX, 0, 18));
+    }
+  },
+  brooo(lt, u, len) {
+    env('day', V(MX, 0, 20), 30, 50); show(mansion);
+    rich(true);
+    place(noob, MX - 1.2, 24, 30);
+    pose(noob, { hYaw: 15 });
+    setFace(noob, 'noob');
+    const d = Math.min(lt, 0.8) * 6;
+    place(f1, MX + 6.6 - d, 26.5, -95);
+    if (lt < 0.8) pose(f1, { anim: 'run', animT: lt * 1.1, amp: 1 });
+    else pose(f1, { anim: 'wave', animT: lt - 0.8, amp: 1 });
+    setFace(f1, 'friend1');
+    shoot(V(MX + 0.6, 4.2, 37).add(SH(lt, 0.025)), V(MX + 0.6, 3.6, 22), 42, V(MX + 0.6, 4.2, 25.5), 0.002);
+    keyFill(V(MX, 0, 25));
+  },
+  bestfriends(lt, u, len) {
+    env('day', V(MX, 0, 20), 30, 50); show(mansion);
+    rich(true);
+    place(f1, MX + 1.6, 26.4, -15);
+    place(f2, MX + 4.2, 26.0, -25);
+    pose(f1, { armL: [-60, 0, 20], armR: [-60, 0, -20], hRoll: 6 });
+    pose(f2, { anim: 'clap', animT: lt + 0.6, amp: 1, hRoll: -5 });
+    setFace(f1, 'friend1'); setFace(f2, 'friend2');
+    shoot(V(MX + 1.2, 4.3, 34.4 - 0.6 * u).add(SH(lt, 0.02)), V(MX + 2.9, 4.2, 20), 40, V(MX + 2.9, 4.5, 26.2), 0.003);
+    keyFill(V(MX + 3, 0, 26));
+  },
+  name(lt, u, len) {
+    env('day', V(MX, 0, 20), 30, 50); show(mansion);
+    rich(true, false);
+    place(noob, MX - 1.2, 24, 25);
+    pose(noob, { hYaw: 8, hRoll: 6 * ramp(lt, 0, 0.6) });
+    setFace(noob, 'noob_sus');
+    shoot(V(MX - 0.3, 4.6, 30.0 - 0.8 * u).add(SH(lt, 0.015)), V(MX - 1.2, 4.55, 10), 38, V(MX - 1.2, 4.7, 24.4), 0.006);
+    keyFill(V(MX - 1.2, 0, 24));
+  },
+  grandpa(lt, u, len) {
+    env('sunset', V(MX, 0, 35), -70, 9); show(mansion);
+    rich(true, false);
+    place(myst, MX + 3.4, 37.5, -128);
+    pose(myst, { hPitch: 6, tRoll: 3 });
+    setFace(myst, 'mystery');
+    place(noob, MX + 0.2, 35, 52);
+    pose(noob, {});
+    setFace(noob, 'noob');
+    shoot(V(MX + 0.85, 4.5, 33.4 - 0.4 * u).add(SH(lt, 0.012)), V(MX + 3.4, 4.45, 37.5), 36, V(MX + 3.4, 4.6, 37.3), 0.006);
+    keyFill(V(MX + 2.5, 0, 36), 5);
+  },
+  why(lt, u, len) {
+    env('sunset', V(MX, 0, 35), -70, 9); show(mansion);
+    rich(true, false);
+    place(myst, MX + 3.4, 37.5, -128);
+    pose(myst, { hPitch: 6 });
+    setFace(myst, 'mystery');
+    place(noob, MX + 0.2, 35, 52);
+    pose(noob, { hRoll: 5 * ramp(lt, 0, 0.5) });
+    setFace(noob, 'noob');
+    shoot(V(MX + 2.75, 4.5, 39.0 - 0.4 * u).add(SH(lt, 0.012)), V(MX + 0.2, 4.45, 35), 36, V(MX + 0.2, 4.6, 35.2), 0.006);
+    keyFill(V(MX + 1, 0, 36.5), 5);
+  },
+  safe(lt, u, len) {
+    env('sunset', V(MX, 0, 35), -70, 9); show(mansion);
+    rich(true, false);
+    const leave = ramp(lt, len * 0.7, len);
+    const turnAway = ramp(lt, len * 0.6, len * 0.75);
+    place(myst, MX + 3.4 + 4 * leave, 37.5 + 1.5 * leave, lerp(-128, 70, turnAway));
+    pose(myst, { hPitch: 6 * (1 - turnAway), ph: leave * 6, amp: leave > 0 ? 1 : 0 });
+    setFace(myst, 'mystery');
+    place(noob, MX + 0.2, 35, 52);
+    pose(noob, {});
+    setFace(noob, lt < len * 0.4 ? 'noob' : 'noob_shock');
+    shoot(V(MX - 6.9 + 0.6 * u, 5.0, 47.3 - 0.8 * u).add(SH(lt, 0.015)), V(MX + 1.8, 3.4, 36.25), 44, V(MX + 1.8, 4.2, 36.25), 0.003);
+    keyFill(V(MX + 1.8, 0, 36.2), 5);
+  },
+  note(lt, u, len) {
+    env('interior', V(MX + 300, 0, 0)); show(mansion, safeDoor, note);
+    rich(true, false);
+    const open = ramp(lt, 0.05, 0.7);
+    safeDoor.rotation.set(0, -100 * D * open, 0);
+    place(noob, MX + 299.2, -5.6, 180);
+    const a = CUR.a ?? len * 0.28, b = CUR.b ?? len * 0.72;
+    if (lt < a) {
+      pose(noob, { armR: [-60 * ramp(lt, 0, 0.3), 0, 0], hPitch: 4 });
+      setFace(noob, 'noob');
+      shoot(V(MX + 305.2, 5.4, 0.5).add(SH(lt, 0.015)), V(MX + 299.6, 3.6, -9.4), 40, V(MX + 300, 3.6, -9.3), 0.002);
+    } else if (lt > a + 3 && lt < b - 1.6) {
+      pose(noob, { hPitch: 8 });
+      setFace(noob, 'noob_sus');
+      const k = ramp(lt, a + 3, b - 1.6);
+      shoot(V(MX + 299.6, 4.5, -8.9 + 0.3 * k).add(SH(lt, 0.006)), V(MX + 299.2, 4.3, -5.6), 48, V(MX + 299.2, 4.7, -5.9), 0.006);
+    } else if (lt < b) {
+      pose(noob, {});
+      const k = lt < a + 3 ? ramp(lt, a, a + 3) : ramp(lt, b - 1.6, b) * 0.6 + 0.4;
+      shoot(V(MX + 300 + 0.08 * k, 3.4, -7.35 - 0.3 * k).add(SH(lt, 0.004)), V(MX + 300, 3.4, -9.6), 36, V(MX + 300, 3.4, -9.5), 0.002);
+    } else {
+      pose(noob, { hPitch: -5, tPitch: -3 });
+      setFace(noob, 'noob_shock');
+      grade.uniforms.flash.value = flash(lt, b, 10, 0.25);
+      shoot(V(MX + 299.7, 4.7, -8.7).add(SH(lt * 1.4, 0.015 + 0.05 * Math.exp(-(lt - b) * 7))), V(MX + 299.2, 4.6, -5.6), 42, V(MX + 299.2, 4.7, -5.9), 0.006);
+    }
+    keyFill(V(MX + 299.2, 0, -5.6), 6);
+  },
+  lawyer(lt, u, len) {
+    env('interior', V(MX + 300, 0, 0)); show(mansion, safeDoor, note);
+    rich(true, false);
+    safeDoor.rotation.set(0, -100 * D, 0);
+    place(noob, MX + 299.2, -5.6, lerp(180, 20, ramp(lt, 0.1, 0.9)));
+    pose(noob, {});
+    setFace(noob, 'noob_shock');
+    place(lawyer, MX + 300, 9.6, 180);
+    pose(lawyer, { hPitch: 4, hRoll: 5 * ramp(lt, 0.8, 1.6) });
+    setFace(lawyer, lt < 0.9 ? 'lawyer' : 'lawyer_evil');
+    doorLight.intensity = 35;
+    doorLight.position.set(MX + 300, 9, 18);
+    doorLight.target.position.set(MX + 300, 3, 9.6);
+    if (lt < 0.9) {
+      shoot(V(MX + 299.7, 4.7, -8.7).add(SH(lt, 0.01)), V(MX + 299.2, 4.6, -5.6), 42, V(MX + 299.2, 4.7, -5.9), 0.006);
+    } else {
+      const k = ramp(lt, 0.9, len);
+      shoot(V(MX + 298.4, 4.9, -3.2 + 1.6 * k).add(SH(lt, 0.012)), V(MX + 300, 4.4, 9.6), 38, V(MX + 300, 4.6, 9.6), 0.003);
+    }
+    keyFill(V(MX + 300, 0, 7), 4);
+  },
+};
+
+const ORDER = ['broke', 'excuse', 'billion', 'mine', 'allofit', 'montage', 'brooo', 'bestfriends', 'name', 'grandpa', 'why', 'safe', 'note', 'lawyer'];
+
+function frame(t) {
+  for (const c of all) c.root.visible = false;
+  grade.uniforms.flash.value = 0;
+  bills.visible = false;
+  doorLight.intensity = 0;
+  rich(false);
+  NOW = t;
+  const L = TIMING.shots;
+  let i = 0;
+  L.forEach((l, k) => { if (t >= l.start) i = k; });
+  const start = L[i].start, end = L[i + 1] ? L[i + 1].start : TIMING.duration;
+  const len = end - start, lt = Math.max(0, t - start);
+  CUR = L[i];
+  SHOTS[L[i].name](lt, clamp(lt / len), len);
+  skyMesh.position.copy(cam.position);
+  grade.uniforms.seed.value = (t * 977) % 100;
+  composer.render();
+  ctx.drawImage(renderer.domElement, 0, 0, W, H);
+}
+
+async function init() {
+  const [charG, streetG, mansionG, timing, , ...faceTex] = await Promise.all([
+    load('r6.glb'), load('street.glb'), load('mansion.glb'), fetch('timing.json?v=' + Date.now()).then(r => r.json()),
+    fetch('anims_r6.json').then(r => r.json()).then(a => { ANIMS = a; }), ...FACE_NAMES.map(n => tex(`face_${n}.png`)),
+  ]);
+  TIMING = timing;
+  FACES = Object.fromEntries(FACE_NAMES.map((n, i) => [n, faceTex[i]]));
+
+  street = streetG.scene;
+  street.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = !/Road|Sidewalk|Curb/.test(o.name);
+    o.receiveShadow = true;
+    const m = o.material;
+    if (TINTS[m.name]) m.color.setHex(TINTS[m.name]);
+    if (/Window\d/.test(m.name) && !windowMats.includes(m)) windowMats.push(m);
+    if (m.name === 'LampGlass') lampGlass = m;
+  });
+  scene.add(street);
+
+  const mg = mansionG.scene;
+  mg.position.set(MX, 0, 0);
+  scene.add(mg);
+  const take = name => { const o = mg.getObjectByName(name); o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; };
+  mansion = take('Mansion');
+  safeDoor = take('SafeDoor');
+  note = take('Note');
+  note.visible = false;
+  const notePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.93), new THREE.MeshStandardMaterial({ map: noteTexture(), roughness: 0.9 }));
+  notePlane.position.set(MX + 300, 3.4, -9.505);
+  scene.add(notePlane);
+  note = notePlane;
+  car = take('Car'); limo = take('Limo');
+  for (const p of [car, limo]) { p.parent.remove(p); scene.add(p); }
+  const billSrc = take('Bill');
+  billSrc.visible = false;
+  let billGeo, billMat;
+  billSrc.traverse(o => { if (o.isMesh) { billGeo = o.geometry; billMat = o.material; } });
+  billMat.side = THREE.DoubleSide;
+  bills = new THREE.InstancedMesh(billGeo, billMat, BILLS);
+  bills.castShadow = true;
+  scene.add(bills);
+  const cl = mg.getObjectByName('ChandelierLight'), wl = mg.getObjectByName('WindowLight');
+  cl.getWorldPosition(chand.position); wl.getWorldPosition(winLight.position);
+  mg.traverse(o => { if (o.isMesh && o.material && o.material.name === 'Bulb') o.material.emissiveIntensity = 6; });
+
+  const src = charG.scene;
+  noob = makeChar(src);
+  dress(noob, { shirt: 0x1f6fd1, arms: 0xf5cd30, skin: 0xf5cd30, pants: 0x58a13a, shoes: 0x58a13a, hair: null, face: 'noob' });
+  noob.richItems = [attach(noob, 'Head', sunglasses(), [0, 0.72, 0.64]), attach(noob, 'Torso', chain(), [0, 0.85, 0.53])];
+  lawyer = makeChar(src);
+  dress(lawyer, { shirt: 0x1d2433, skin: 0xf6caa6, pants: 0x1d2433, shoes: 0x0c0c0e, hair: 0x2a2018, face: 'lawyer' });
+  attach(lawyer, 'Torso', tie(), [0, 0.15, 0.52]);
+  f1 = makeChar(src);
+  dress(f1, { shirt: 0xd23a3a, skin: 0xc68c64, pants: 0x2a2e3a, shoes: 0xf0f0f0, hair: 0x1a1412, face: 'friend1' });
+  f2 = makeChar(src);
+  dress(f2, { shirt: 0x2fb39a, skin: 0xf6caa6, pants: 0x3b5b9a, shoes: 0x202020, hair: 0xf3d27a, face: 'friend2' });
+  myst = makeChar(src);
+  dress(myst, { shirt: 0x15161b, skin: 0x96705a, pants: 0x101114, shoes: 0x0a0a0a, hair: 0x0e0e10, face: 'mystery' });
+  document.getElementById('load').remove();
+}
+
+window.__ready = (async () => { await init(); })();
+window.__frame = async t => { await window.__ready; frame(t); return out.toDataURL('image/jpeg', 0.93); };
+window.__duration = async () => { await window.__ready; return TIMING.duration; };
+
+async function gpuRender() {
+  const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/+esm');
+  const status = document.createElement('div');
+  status.id = 'gpu-status';
+  status.style.cssText = 'position:fixed;left:0;right:0;bottom:0;padding:14px;background:#000c;color:#fff;font:600 18px system-ui;text-align:center;z-index:9';
+  document.body.appendChild(status);
+  const fps = 30, n = Math.round(TIMING.duration * fps);
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
+  const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { status.textContent = 'Error: ' + e.message; } });
+  enc.configure({ codec: 'avc1.640033', width: W, height: H, bitrate: 18_000_000, framerate: fps, avc: { format: 'avc' } });
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) {
+    frame(i / fps);
+    const vf = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    enc.encode(vf, { keyFrame: i % 60 === 0 });
+    vf.close();
+    if (enc.encodeQueueSize > 6) await new Promise(r => enc.addEventListener('dequeue', r, { once: true }));
+    if (i % 10 === 0) { status.textContent = `Rendering ${i}/${n}`; await new Promise(r => setTimeout(r, 0)); }
+  }
+  await enc.flush();
+  muxer.finalize();
+  const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (P.get('name') || 'scene') + '.mp4';
+  document.body.appendChild(a);
+  a.click();
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  status.textContent = `Done: ${n} frames in ${secs}s`;
+  window.__gpuDone = { frames: n, seconds: Number(secs), bytes: blob.size };
+}
+
+
+
+if (GPU) {
+  window.__ready.then(gpuRender).catch(err => { document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff">' + String(err) + '</p>'); });
+}
+
+if (!CAPTURE) {
+  window.__ready.then(() => {
+    const start = performance.now();
+    const loop = () => { frame(((performance.now() - start) / 1000) % TIMING.duration); requestAnimationFrame(loop); };
+    loop();
+  }).catch(err => { document.getElementById('load').textContent = 'Could not load the scene.'; console.error(err); });
+}
+}
+</script>
+</body>
+</html>
