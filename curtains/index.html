@@ -708,7 +708,7 @@ function frame(t) {
   if (PHONE) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H);
     const sc = W / 1080 * (1 + 0.06 * PHONE.zoom);
-    const pw = 620 * sc, ph = 1300 * sc, px = (W - pw) / 2 + PHONE.buzz * sc, py = (H - ph) / 2 + 40 * sc;
+    const pw = 500 * sc, ph = 1062 * sc, px = (W - pw) / 2 + PHONE.buzz * sc, py = H * 0.06;
     ctx.fillStyle = '#0b0b0d'; ctx.beginPath(); ctx.roundRect(px - 22 * sc, py - 22 * sc, pw + 44 * sc, ph + 44 * sc, 90 * sc); ctx.fill();
     ctx.save(); ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 70 * sc); ctx.clip();
     ctx.translate(px, py); ctx.scale(pw / 512, ph / 1088);
