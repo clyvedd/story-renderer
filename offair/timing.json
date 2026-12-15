@@ -1,0 +1,141 @@
+{
+ "duration": 69.37,
+ "shots": [
+  {
+   "name": "mirror",
+   "start": 0.0
+  },
+  {
+   "name": "lens",
+   "start": 2.355
+  },
+  {
+   "name": "town",
+   "start": 3.716
+  },
+  {
+   "name": "town2",
+   "start": 5.093
+  },
+  {
+   "name": "bakery1",
+   "start": 7.702
+  },
+  {
+   "name": "bakery2",
+   "start": 9.295
+  },
+  {
+   "name": "bakery3",
+   "start": 10.472
+  },
+  {
+   "name": "want1",
+   "start": 11.58
+  },
+  {
+   "name": "want2",
+   "start": 14.152
+  },
+  {
+   "name": "frank",
+   "start": 15.891
+  },
+  {
+   "name": "small1",
+   "start": 19.457
+  },
+  {
+   "name": "small2",
+   "start": 21.427
+  },
+  {
+   "name": "hale1",
+   "start": 22.542
+  },
+  {
+   "name": "hale2",
+   "start": 23.827
+  },
+  {
+   "name": "hale3",
+   "start": 25.917
+  },
+  {
+   "name": "bridge",
+   "start": 28.848
+  },
+  {
+   "name": "bigjob",
+   "start": 32.24
+  },
+  {
+   "name": "binder",
+   "start": 33.21
+  },
+  {
+   "name": "binder2",
+   "start": 35.202
+  },
+  {
+   "name": "dead",
+   "start": 38.988
+  },
+  {
+   "name": "who",
+   "start": 41.25
+  },
+  {
+   "name": "nobody",
+   "start": 42.312
+  },
+  {
+   "name": "why",
+   "start": 44.106
+  },
+  {
+   "name": "cast",
+   "start": 45.73
+  },
+  {
+   "name": "leave",
+   "start": 47.099
+  },
+  {
+   "name": "truth1",
+   "start": 48.614
+  },
+  {
+   "name": "truth2",
+   "start": 51.253
+  },
+  {
+   "name": "truth3",
+   "start": 53.091
+  },
+  {
+   "name": "real1",
+   "start": 55.924
+  },
+  {
+   "name": "real2",
+   "start": 57.194
+  },
+  {
+   "name": "name1",
+   "start": 59.288
+  },
+  {
+   "name": "name2",
+   "start": 61.065
+  },
+  {
+   "name": "hand",
+   "start": 61.95
+  },
+  {
+   "name": "final",
+   "start": 63.893
+  }
+ ]
+}
